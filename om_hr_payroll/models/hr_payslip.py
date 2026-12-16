@@ -635,7 +635,9 @@ class HrPayslipRun(models.Model):
         payslips = self.env['hr.payslip']
         errors = {}
         for employee in employees:
-            slip_data = payslips.onchange_employee_id(self.date_start, self.date_end, employee.id, contract_id=False)
+            # on no payslip: the defaults delete the input and worked days lines of the payslips it is called on
+            slip_data = self.env['hr.payslip'].onchange_employee_id(
+                self.date_start, self.date_end, employee.id, contract_id=False)
             values = {
                 'employee_id': employee.id,
                 'name': slip_data['value'].get('name'),

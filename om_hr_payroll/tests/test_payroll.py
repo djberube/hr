@@ -1,6 +1,7 @@
 from datetime import date
 
 from odoo import Command
+from odoo.exceptions import ValidationError
 from odoo.tests import TransactionCase, tagged
 
 
@@ -111,3 +112,17 @@ class TestPayroll(TransactionCase):
         refund.write({'state': 'done'})
         july.compute_sheet()
         self.assertEqual(self._totals(july)['PAIDBEFORE'], 0.0)
+
+    def test_batch_with_an_employee_without_contract(self):
+        """ An employee without a contract after the first one of a batch gets the no contract error, as the first
+            one does, and the payslips of the others are still made when errors are skipped. """
+        contract = self._contract()
+        no_contract = self.env['hr.employee'].create({'name': 'Employee Without Contract'})
+        run = self.env['hr.payslip.run'].create({'name': 'June', 'date_start': date(2026, 6, 1),
+                                                 'date_end': date(2026, 6, 30)})
+        with self.assertRaisesRegex(ValidationError, 'Employee Without Contract'):
+            run._generate_payslips(contract.employee_id | no_contract)
+        payslips, errors = run._generate_payslips(contract.employee_id | no_contract, skip_errors=True)
+        self.assertEqual(payslips.employee_id, contract.employee_id)
+        self.assertEqual(self._totals(payslips)['BASIC'], 4400.0)
+        self.assertEqual(list(errors), [no_contract])
